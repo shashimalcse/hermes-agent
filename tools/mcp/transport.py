@@ -534,7 +534,11 @@ class MCPServerTransportMixin:
 
     def _build_oauth_auth(self, url: str, config: dict):
         """OAuth 2.1 PKCE via the central MCPOAuthManager (one provider reused across reconnects and
-        CLI paths). Setup failures re-raise (after a warning) so only this server is reported failed."""
+        CLI paths). Setup failures re-raise (after a warning) so only this server is reported failed.
+        ``auth: aauth`` instead signs every request through a local AAuth daemon (tools/mcp/aauth.py)."""
+        if self._auth_type == "aauth":
+            from tools.mcp.aauth import build_aauth_auth
+            return build_aauth_auth(self.name, config)
         if self._auth_type != "oauth":
             return None
         try:

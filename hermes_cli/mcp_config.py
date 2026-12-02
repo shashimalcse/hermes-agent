@@ -885,6 +885,8 @@ def cmd_mcp_test(args):
     headers = cfg.get("headers", {})
     if cfg.get("auth", "") == "oauth":
         _info("Auth: OAuth 2.0")
+    elif cfg.get("auth", "") == "aauth":
+        _info("Auth: AAuth (each request signed by aauthd)")
     elif headers:
         for k, v in headers.items():
             if isinstance(v, str) and ("key" in k.lower() or "auth" in k.lower()):
