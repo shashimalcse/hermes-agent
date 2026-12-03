@@ -17,8 +17,9 @@ Config (``mcp_servers.<name>``)::
     url: https://notes.example/mcp
     auth: aauth
     aauth:
-      url: http://127.0.0.1:8098          # default; or AAUTHD_URL
-      token_file: ~/.aauthd/api-token     # default; or AAUTHD_TOKEN / aauth.token
+      socket: ~/.hermes/aauth/aauthd.sock # the daemon's unix socket (hermes-aauthd)
+      # or url: http://127.0.0.1:8098     # a TCP daemon; default when no socket; or AAUTHD_URL
+      token_file: ~/.hermes/aauth/api-token  # default ~/.aauthd/api-token; or AAUTHD_TOKEN / aauth.token
 """
 
 from __future__ import annotations
@@ -41,9 +42,14 @@ class AAuthError(RuntimeError):
     """The daemon refused to sign, or an AAuth challenge cannot be met."""
 
 
-def _daemon_settings(config: dict) -> tuple[str, str]:
+def _daemon_settings(config: dict) -> tuple[str, str | None, str]:
+    """(base URL, unix socket path or None, API token)."""
     opts = config.get("aauth") or {}
-    url = (opts.get("url") or os.environ.get("AAUTHD_URL") or _DEFAULT_DAEMON).rstrip("/")
+    sock = os.path.expanduser(opts["socket"]) if opts.get("socket") else None
+    if sock:
+        url = "http://aauthd"  # the host is not used over a unix socket
+    else:
+        url = (opts.get("url") or os.environ.get("AAUTHD_URL") or _DEFAULT_DAEMON).rstrip("/")
     token = opts.get("token") or os.environ.get("AAUTHD_TOKEN")
     if not token:
         path = os.path.expanduser(opts.get("token_file") or _DEFAULT_TOKEN_FILE)
@@ -52,7 +58,7 @@ def _daemon_settings(config: dict) -> tuple[str, str]:
                 token = fh.read().strip()
         except OSError as exc:
             raise AAuthError(f"aauthd API token not found at {path} (is aauthd running?): {exc}") from exc
-    return url, token
+    return url, sock, token
 
 
 def build_aauth_auth(server_name: str, config: dict):
@@ -60,7 +66,7 @@ def build_aauth_auth(server_name: str, config: dict):
     httpx = _core.sdk_httpx()
     if httpx is None:
         raise ImportError("auth: aauth needs the MCP SDK's httpx module")
-    daemon_url, api_token = _daemon_settings(config)
+    daemon_url, daemon_socket, api_token = _daemon_settings(config)
 
     class AAuthDaemonAuth(httpx.Auth):
         requires_request_body = True  # the signature covers Content-Digest of the exact body
@@ -71,7 +77,8 @@ def build_aauth_auth(server_name: str, config: dict):
         def _client(self):
             # A separate client: never route daemon calls through the MCP client (or a proxy).
             if self._daemon is None:
-                self._daemon = httpx.AsyncClient(timeout=10.0, trust_env=False)
+                transport = httpx.AsyncHTTPTransport(uds=daemon_socket) if daemon_socket else None
+                self._daemon = httpx.AsyncClient(timeout=10.0, trust_env=False, transport=transport)
             return self._daemon
 
         async def _call(self, path: str, payload: dict) -> dict:
