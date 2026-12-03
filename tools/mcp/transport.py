@@ -532,13 +532,25 @@ class MCPServerTransportMixin:
                      "(%r) — reconnecting immediately instead of backing off", self.name, eg)
         return "reconnect"
 
+    def _build_plugin_auth(self, config: dict):
+        """The ``httpx.Auth`` of the plugin MCP auth provider named by ``auth:``."""
+        from tools.mcp.auth_registry import resolve
+        from tools.mcp.client import sdk_httpx
+        provider = resolve(self._auth_type)
+        if provider is None:
+            raise ValueError(f"MCP server '{self.name}': auth: {self._auth_type} names no MCP auth "
+                             "provider (is its plugin installed and enabled?)")
+        httpx = sdk_httpx()
+        if httpx is None:
+            raise ImportError(f"auth: {self._auth_type} needs the MCP SDK's httpx module")
+        return provider.build_auth(self.name, config, httpx)
+
     def _build_oauth_auth(self, url: str, config: dict):
         """OAuth 2.1 PKCE via the central MCPOAuthManager (one provider reused across reconnects and
         CLI paths). Setup failures re-raise (after a warning) so only this server is reported failed.
-        ``auth: aauth`` instead signs every request through a local AAuth daemon (tools/mcp/aauth.py)."""
-        if self._auth_type == "aauth":
-            from tools.mcp.aauth import build_aauth_auth
-            return build_aauth_auth(self.name, config)
+        Any other ``auth:`` value names a plugin's MCP auth provider (tools/mcp/auth_registry.py)."""
+        if self._auth_type and self._auth_type != "oauth":
+            return self._build_plugin_auth(config)
         if self._auth_type != "oauth":
             return None
         try:

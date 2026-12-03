@@ -312,11 +312,12 @@ class MCPServerRunMixin:
             _errors._validate_remote_mcp_url(self.name, config.get("url"))
             # Content-type preflight (Streamable HTTP only; SSE serves text/event-stream): a
             # web-app root returns HTML and would hang the SDK for connect_timeout. Skipped once
-            # _ready was ever set and for OAuth/AAuth servers (an unsigned probe sees HTML/401).
+            # _ready was ever set, for OAuth servers and for plugin auth providers that ask for it
+            # (an unauthenticated probe sees HTML/401).
             from tools.mcp.liveness import liveness_for
             if (config.get("transport") != "sse" and not config.get("skip_preflight")
                     and liveness_for(self.name).kind != "server_json"
-                    and not self._ready.is_set() and self._auth_type not in ("oauth", "aauth")):
+                    and not self._ready.is_set() and not self._skips_preflight_for_auth()):
                 await self._preflight_content_type(
                     config["url"], headers=dict(config.get("headers") or {}),
                     ssl_verify=config.get("ssl_verify", True),
@@ -335,6 +336,15 @@ class MCPServerRunMixin:
 
     # client_cert/client_key: a replaced certificate must reach the next attempt (it also wakes a
     # rejected-credentials park, _header_auth_park_key).
+    def _skips_preflight_for_auth(self) -> bool:
+        if self._auth_type == "oauth":
+            return True
+        if not self._auth_type:
+            return False
+        from tools.mcp.auth_registry import resolve
+        provider = resolve(self._auth_type)
+        return provider is not None and provider.skip_content_type_preflight
+
     _REMOTE_REBIND_KEYS = ("url", "auth", "oauth", "headers", "transport", "client_cert", "client_key")
 
     def _refresh_remote_config(self, config: dict) -> dict:

@@ -883,10 +883,14 @@ def cmd_mcp_test(args):
         _info(f"Transport: stdio → {cfg.get('command', '?')}")
 
     headers = cfg.get("headers", {})
-    if cfg.get("auth", "") == "oauth":
+    auth_type = str(cfg.get("auth") or "").strip().lower()
+    if auth_type == "oauth":
         _info("Auth: OAuth 2.0")
-    elif cfg.get("auth", "") == "aauth":
-        _info("Auth: AAuth (each request signed by aauthd)")
+    elif auth_type:
+        from tools.mcp.auth_registry import resolve
+        provider = resolve(auth_type)
+        _info(f"Auth: {provider.display_name}" if provider else
+              f"Auth: {auth_type} (no MCP auth provider registered: is its plugin enabled?)")
     elif headers:
         for k, v in headers.items():
             if isinstance(v, str) and ("key" in k.lower() or "auth" in k.lower()):

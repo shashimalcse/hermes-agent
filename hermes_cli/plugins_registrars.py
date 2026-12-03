@@ -90,6 +90,12 @@ _SCOPED_PROVIDER_REGISTRARS: tuple[tuple[str, str, str, str, str, str, dict[str,
      "``delegation.backend``. It decides each ``delegate_task`` task's route (model/provider or a Hermes "
      "profile) and may add per-task schema parameters; core keeps the subagent lifecycle.",
      {"normalize": "lower"}),
+    ("register_mcp_auth_provider", "mcp_auth_provider", "tools.mcp.auth_registry",
+     "tools.mcp.auth_provider:MCPAuthProvider", "MCP auth provider",
+     "Register a :class:`tools.mcp.auth_provider.MCPAuthProvider`; ``provider.name`` is matched by an "
+     "HTTP MCP server's ``auth:`` value (``mcp_servers.<name>.auth``). Its ``build_auth()`` returns the "
+     "``httpx.Auth`` every request to that server goes through. ``oauth`` is built in and rejected.",
+     {"normalize": "lower"}),
 )
 
 _NAME_NORMALIZERS: dict[Optional[str], Optional[Callable[[str], str]]] = {
