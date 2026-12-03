@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from tools.mcp import auth_registry
@@ -84,3 +86,14 @@ def test_content_type_preflight_skip(auth_type, registered, skip):
     if registered is not None:
         auth_registry.register_provider(registered)
     assert _server(auth_type)._skips_preflight_for_auth() is skip
+
+
+@pytest.mark.parametrize("auth_type,shared", [("", True), ("oauth", False), ("signer", False)])
+def test_connections_with_any_auth_are_never_adopted_across_profiles(auth_type, shared):
+    """Two profiles with the same URL and `auth: signer` hold different credentials (here: different
+    agent identities), so one must not borrow the other's live, already-authenticated connection."""
+    from tools.mcp.registration import _same_server_route
+    config = {"url": "https://notes.example/mcp", **({"auth": auth_type} if auth_type else {})}
+    owner = SimpleNamespace(_config=dict(config), _resolved_identity="digest")
+    assert _same_server_route(owner, dict(config)) is True  # within one profile: its own connection
+    assert _same_server_route(owner, dict(config), cross_profile=True, resolved_identity="digest") is shared

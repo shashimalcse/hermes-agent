@@ -536,7 +536,8 @@ def _adopter_identity_digest(server_name: str, config: dict) -> str | None:
 def _same_server_route(server: Any, config: dict, *, cross_profile: bool = False,
                        resolved_identity: str | None = None) -> bool:
     """Whether *server* matches *config*. Across profiles the static config is not enough: OAuth
-    tokens live in the owner's token store (never reusable), and secret-source env, the profile
+    tokens live in the owner's token store (never reusable), as do a plugin MCP auth provider's
+    credentials (``auth: <name>``: keys or tokens per profile, invisible here), and secret-source env, the profile
     identity header and the default cwd resolve per profile, so the adopter's resolution
     (*resolved_identity*, computed by the caller outside the registry lock; None refuses) must hash
     to what the owner connected with. Within one profile the connection is the profile's: its
@@ -545,9 +546,10 @@ def _same_server_route(server: Any, config: dict, *, cross_profile: bool = False
         return False
     if not cross_profile:
         return True
-    # Identities match, so both sides carry the same normalised auth type.
+    # Identities match, so both sides carry the same normalised auth type. Any auth type (OAuth or a
+    # plugin's) authenticates as the owner profile, so its connection is never another profile's.
     recorded = getattr(server, "_resolved_identity", None)
-    return (_auth_type(config) != "oauth" and recorded is not None
+    return (not _auth_type(config) and recorded is not None
             and resolved_identity is not None and recorded == resolved_identity)
 
 
